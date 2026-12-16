@@ -1,0 +1,545 @@
+.dsh-status-panel,
+.dsh-status-panel-summary {
+  --tone: var(--dsw-alias-state-business-primary);
+}
+
+.dsh-status-panel [data-tone='warning'],
+.dsh-status-panel-summary [data-tone='warning'] {
+  --tone: var(--dsw-alias-state-warn-primary);
+}
+
+.dsh-status-panel [data-tone='danger'],
+.dsh-status-panel-summary [data-tone='danger'] {
+  --tone: var(--dsw-alias-state-error-primary);
+}
+
+:has(> [data-slot='sidebar.footer.action'] .dsh-status-panel-summary) {
+  flex-wrap: wrap;
+}
+
+.dsh-status-panel-summary {
+  box-sizing: border-box;
+  display: grid;
+  /* Wrap the next action even when its flex basis is zero. */
+  flex: 0 1 calc(100% + 1px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  order: -1;
+  min-width: 0;
+  margin: 0 0 4px;
+  padding: 8px var(--dsh-sidebar-row-padding, 12px);
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+  text-align: left;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.dsh-status-panel-summary[aria-pressed='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .dsh-status-panel-summary:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* The host leaves the ring colour unset by default, so it needs the same fallback the host uses. */
+.dsh-status-panel-summary:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.dsh-status-panel-summary[data-wide='false'] {
+  flex: none;
+  grid-template-columns: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline: auto;
+  padding: 0;
+}
+
+.dsh-status-panel-summary .figure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 6px;
+  min-width: 0;
+}
+
+.dsh-status-panel-summary .value {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dsh-status-panel-summary .bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+.dsh-status-panel-summary .bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--tone);
+  transition: width var(--ds-transition-duration-slow, 0.3s);
+}
+
+.dsh-status-panel {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  /* The column, insets and title step of the host's own main pages (Plugins, Tasks). */
+  padding: 0 clamp(24px, 4vw, 48px) 48px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+}
+
+@media (max-width: 767px) {
+  .dsh-status-panel {
+    padding-inline: 20px;
+  }
+}
+
+.dsh-status-panel .content {
+  container-type: inline-size;
+  display: grid;
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.dsh-status-panel .content > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px 0 8px;
+}
+
+/* The macOS window strip sits over the top of the main panel; the header clears it and drags the window. */
+html[data-platform='darwin'] .dsh-status-panel .content > header {
+  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+}
+
+.dsh-status-panel h1 {
+  margin: 0;
+  font: var(--dsw-font-l-20);
+}
+
+.dsh-status-panel .content > header .note {
+  margin-top: 4px;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-status-panel h3 {
+  margin: 0;
+  font: var(--dsw-font-s-strong-14);
+}
+
+.dsh-status-panel h4 {
+  margin: 0;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-status-panel .note,
+.dsh-status-panel .empty {
+  min-width: 0;
+  margin: 0;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dsh-status-panel .actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
+.dsh-status-panel .cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Cards in a row share its height; each pins its last block to the bottom so the charts line up. */
+.dsh-status-panel .card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+}
+
+.dsh-status-panel .card[data-wide='true'] {
+  grid-column: 1 / -1;
+}
+
+.dsh-status-panel .card > :last-child {
+  margin-top: auto;
+}
+
+.dsh-status-panel .card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.dsh-status-panel .card > header .note {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-status-panel .value {
+  overflow: hidden;
+  font: var(--dsw-font-xl-24);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The headline figure sits close under the title, in the network card too. */
+.dsh-status-panel .card > .value,
+.dsh-status-panel .card > .flows {
+  margin-top: -8px;
+}
+
+.dsh-status-panel details.card {
+  display: block;
+}
+
+.dsh-status-panel summary {
+  border-radius: var(--dsw-radius-xs);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: var(--dsw-font-s-strong-14);
+}
+
+.dsh-status-panel summary:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.dsh-status-panel details[open] > summary {
+  margin-bottom: 12px;
+}
+
+@container (max-width: 640px) {
+  .dsh-status-panel .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dsh-status-panel .trend {
+  position: relative;
+}
+
+.dsh-status-panel .trend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dsh-status-panel .trend .line {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dsh-status-panel .trend .area {
+  fill: var(--tone);
+  opacity: 0.12;
+}
+
+.dsh-status-panel .trend .crosshair,
+.dsh-status-panel .trend .marker,
+.dsh-status-panel .trend .readout {
+  position: absolute;
+  pointer-events: none;
+}
+
+.dsh-status-panel .trend .crosshair {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--dsw-alias-border-l4);
+}
+
+.dsh-status-panel .trend .marker {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-base);
+}
+
+.dsh-status-panel .trend .readout {
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin: 0 10px;
+  padding: 3px 7px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-tooltip-bg);
+  color: var(--dsw-alias-tooltip-label);
+  font: var(--dsw-font-xs-13);
+  white-space: nowrap;
+}
+
+.dsh-status-panel .trend .readout[data-side='left'] {
+  transform: translateX(calc(-100% - 20px));
+}
+
+.dsh-status-panel .trend .readout strong {
+  font-weight: 500;
+}
+
+.dsh-status-panel .meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+.dsh-status-panel .meter span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--tone);
+  transition: width var(--ds-transition-duration-slow, 0.3s);
+}
+
+.dsh-status-panel .usage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+}
+
+.dsh-status-panel .usage .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-status-panel .figure {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dsh-status-panel .volumes,
+.dsh-status-panel .breakdown {
+  display: grid;
+  gap: 8px;
+}
+
+.dsh-status-panel .volumes {
+  gap: 12px;
+}
+
+.dsh-status-panel .usage .meter {
+  grid-column: 1 / -1;
+}
+
+.dsh-status-panel .parts {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.dsh-status-panel .parts span {
+  min-width: 2px;
+  flex-basis: 0;
+  border-radius: 999px;
+  corner-shape: round;
+}
+
+.dsh-status-panel [data-part='used'] {
+  background: var(--tone);
+}
+
+.dsh-status-panel [data-part='cached'] {
+  background: color-mix(in srgb, var(--tone) 45%, transparent);
+}
+
+.dsh-status-panel [data-part='free'] {
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+.dsh-status-panel .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-status-panel .legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-status-panel .legend .swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.dsh-status-panel .cores {
+  display: flex;
+  gap: 3px;
+  height: 34px;
+}
+
+.dsh-status-panel .core {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+.dsh-status-panel .core span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--tone);
+  transition: height var(--ds-transition-duration-slow, 0.3s);
+}
+
+.dsh-status-panel .facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 24px;
+  margin: 0;
+}
+
+.dsh-status-panel .facts dt {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-status-panel .facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dsh-status-panel .split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+@container (max-width: 400px) {
+  .dsh-status-panel .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dsh-status-panel .traffic {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.dsh-status-panel .rank {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dsh-status-panel .rank ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dsh-status-panel .rank li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 60px;
+  align-items: center;
+  gap: 12px;
+}
+
+/* A narrow card gives the name the room and keeps the bar short. */
+@container (max-width: 400px) {
+  .dsh-status-panel .rank li {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) 60px;
+  }
+}
+
+.dsh-status-panel .rank .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-status-panel .rank .figure {
+  text-align: right;
+}
+
+.dsh-status-panel .rank .bar {
+  display: block;
+  height: 8px;
+}
+
+.dsh-status-panel .rank .bar span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--tone);
+  transition: width var(--ds-transition-duration-slow, 0.3s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsh-status-panel-summary .bar span,
+  .dsh-status-panel .meter span,
+  .dsh-status-panel .rank .bar span,
+  .dsh-status-panel .core span {
+    transition: none;
+  }
+}
