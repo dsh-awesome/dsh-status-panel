@@ -1,6 +1,6 @@
 {
-  "name": "dsh-status-panel",
-  "version": "0.1.0",
+  "name": "@dsh-awesome/dsh-status-panel",
+  "version": "0.1.1",
   "icon": "./icon.png",
   "description": "Monitor resource usage and processes on the device running DSH.",
   "private": true,
@@ -26,7 +26,7 @@
     "prepack": "npm run build"
   },
   "engines": {
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.2 || 0.3.0-rc.3"
   },
   "dsh": {
     "bundle": {

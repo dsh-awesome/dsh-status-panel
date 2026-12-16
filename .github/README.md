@@ -4,7 +4,7 @@
 
 ## 安装
 
-在 DSH Desktop 0.3.0-rc.2 的「插件 → 添加插件」中选择安装包或已构建的项目目录。
+在 DSH Desktop 或 DSH Web 的「插件 → 添加插件」中输入 `@dsh-awesome/dsh-status-panel`。
 
 ## 使用
 
