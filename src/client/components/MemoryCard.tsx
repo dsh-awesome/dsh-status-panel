@@ -7,24 +7,24 @@ import { Card } from './Card';
 import { Trend } from './Trend';
 
 export function MemoryCard({ memory, history, range }: { memory?: MemoryStatus; history: Sample[]; range: number }) {
-  if (!memory) return <Card title={text.memory} />;
+  if (!memory) return <Card title={text.metrics.memory} />;
   const used = share(memory.used, memory.total);
   const parts = [
-    { key: 'used', label: text.used, size: memory.used },
-    { key: 'cached', label: text.cached, size: memory.cached },
-    { key: 'free', label: text.free, size: memory.free },
+    { key: 'used', label: text.memory.used, size: memory.used },
+    { key: 'cached', label: text.memory.cached, size: memory.cached },
+    { key: 'free', label: text.memory.free, size: memory.free },
   ];
 
   return (
     <Card
-      title={text.memory}
+      title={text.metrics.memory}
       note={`${bytes(memory.used)} / ${bytes(memory.total)}`}
       value={percent(used)}
       tone={tone(used)}
     >
-      <Trend history={history} range={range} metric="memory" tone={tone(used)} height={56} interactive />
+      <Trend history={history} range={range} metric="memory" tone={tone(used)} />
       <div className="breakdown" data-tone={tone(used)}>
-        <div className="parts" role="img" aria-label={`${text.memory} ${text.used} ${percent(used)}`}>
+        <div className="parts" role="img" aria-label={`${text.metrics.memory} ${text.memory.used} ${percent(used)}`}>
           {parts.map(
             (part) => part.size > 0 && <span key={part.key} data-part={part.key} style={{ flexGrow: part.size }} />,
           )}

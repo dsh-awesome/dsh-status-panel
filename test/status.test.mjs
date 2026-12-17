@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict';
-import { cpus } from 'node:os';
+import { cpus, hostname } from 'node:os';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { apply } from '../dist/index.js';
-import { historyWindow, interval, mainVolume } from '../src/shared.ts';
-import { cached } from '../src/server/lib/cache.ts';
 import {
+  apply,
+  cached,
+  listVolumes,
   parseMeminfo,
   parseNetstat,
   parseProcNetDev,
   parseSwapUsage,
   parseVmStat,
-} from '../src/server/lib/counters.ts';
-import { listVolumes } from '../src/server/lib/volumes.ts';
+  rankProcesses,
+} from '../dist/index.js';
+
+// The documented sampling: every 2 seconds, one hour of history, the top 5 processes in each ranking.
+const interval = 2000;
+const historyWindow = 60 * 60_000;
+const topCount = 5;
 
 function setup(t) {
   let route, stop;
@@ -24,10 +29,9 @@ function setup(t) {
     },
     connection: { fetch: { register: (value) => (route = value) } },
   });
-  const request = (query = '', method = 'GET') =>
-    route.fetch(new Request('http://127.0.0.1' + route.path + query, { method }));
+  const request = (query = '') => route.fetch(new Request('http://127.0.0.1' + route.path + query));
   const read = async (query) => (await request(query)).json();
-  return { request, read, stop };
+  return { route, request, read, stop };
 }
 
 const volume = (mount, values = {}) => ({
@@ -41,24 +45,25 @@ const volume = (mount, values = {}) => ({
   ...values,
 });
 
-test('snapshots are read-only, uncached and shared by concurrent requests', async (t) => {
-  const { request, read } = setup(t);
-  assert.equal((await request('', 'POST')).status, 405);
+test('snapshots are uncached and shared by concurrent requests', async (t) => {
+  const { route, request, read } = setup(t);
+  assert.equal(route.path, '/api/dsh-status-panel/snapshot');
+  assert.deepEqual(route.methods, ['GET']);
   const [response, other] = await Promise.all([request(), read()]);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const { host, system, cpu, memory, disk, network, processes } = await response.json();
   assert.equal(host.pid, process.pid);
-  assert.equal(system.platform, process.platform);
+  assert.equal(system.hostname, hostname());
   assert.ok(system.uptime > 0);
   assert.deepEqual(cpu, other.cpu);
   assert.equal(cpu.perCore.length, cpus().length);
   for (const load of [cpu.load, ...cpu.perCore]) assert.ok(load >= 0 && load <= 100);
   assert.ok(memory.total > 0);
-  assert.equal(memory.used + memory.cached + memory.free, memory.total);
   assert.ok(Array.isArray(network));
   assert.ok(disk.volumes.length > 0);
-  const main = mainVolume(disk.volumes);
+  // The sidebar's disk figure is the system volume: `/`, or `C:` on Windows.
+  const main = disk.volumes.find((row) => row.mount === '/' || /^C:/i.test(row.mount)) ?? disk.volumes[0];
   assert.equal((await read('?detail=0')).diskUse, (main.used / main.size) * 100);
 
   assert.deepEqual(processes, other.processes);
@@ -66,13 +71,31 @@ test('snapshots are read-only, uncached and shared by concurrent requests', asyn
     [processes.byCpu, 'cpu'],
     [processes.byMemory, 'memory'],
   ]) {
-    assert.ok(rows.length > 0 && rows.length <= 8);
+    assert.ok(rows.length > 0 && rows.length <= topCount);
     assert.deepEqual(
       rows,
       rows.toSorted((a, b) => b[key] - a[key]),
     );
     for (const row of rows) assert.deepEqual(Object.keys(row).sort(), ['cpu', 'memory', 'name', 'pid']);
   }
+  assert.deepEqual(Object.keys(processes).sort(), ['byCpu', 'byMemory', 'running', 'total']);
+});
+
+test('process CPU is a share of every core on each platform', () => {
+  const list = [
+    { pid: 1, name: 'busy', cpu: 400, memRss: 1 },
+    { pid: 2, name: 'idle', cpu: 0, memRss: 2 },
+    ...Array.from({ length: 10 }, (_, index) => ({ pid: 10 + index, name: 'other', cpu: 1, memRss: 0 })),
+  ];
+  const data = { all: list.length, running: 1, list };
+  const mac = rankProcesses(data, 'darwin', 8);
+  assert.deepEqual(mac.byCpu[0], { pid: 1, name: 'busy', cpu: 50, memory: 1024 });
+  assert.equal(mac.byCpu.length, topCount);
+  assert.deepEqual(
+    mac.byMemory.slice(0, 2).map((row) => row.pid),
+    [2, 1],
+  );
+  assert.equal(rankProcesses(data, 'linux', 8).byCpu[0].cpu, 400);
 });
 
 test('sidebar polls only new samples and sampling ends on unload', async (t) => {

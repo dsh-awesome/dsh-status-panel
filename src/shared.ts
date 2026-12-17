@@ -3,7 +3,8 @@ export const snapshotPath = '/api/dsh-status-panel/snapshot';
 
 export const interval = 2000;
 export const historyWindow = 60 * 60_000;
-export const historySize = historyWindow / interval;
+// Processes listed under each ranking.
+export const topCount = 5;
 
 export interface Sample {
   time: number;
@@ -16,7 +17,6 @@ export interface Sample {
 
 export interface SystemStatus {
   hostname: string;
-  platform: string;
   distro: string;
   release: string;
   kernel: string;
@@ -29,10 +29,7 @@ export interface SystemStatus {
 export interface CpuStatus {
   brand: string;
   cores: number;
-  physicalCores: number;
   load: number;
-  user: number;
-  system: number;
   perCore: number[];
   // 1, 5 and 15 minute averages. Windows reports none.
   loadAverage?: [number, number, number];
@@ -64,32 +61,19 @@ export function mainVolume(volumes: Volume[]) {
 
 export interface DiskStatus {
   volumes: Volume[];
-  // Bytes per second across all disks.
-  readRate?: number;
-  writeRate?: number;
 }
 
 export interface NetworkInterface {
   name: string;
-  primary: boolean;
-  wireless: boolean;
   up: boolean;
   ip4: string;
   ip6: string;
-  // Link speed in Mbit/s.
-  speed?: number;
-  // Bytes per second.
-  rxRate?: number;
-  txRate?: number;
-  // Bytes since the interface came up.
-  rxTotal: number;
-  txTotal: number;
 }
 
 export interface ProcessRow {
   pid: number;
   name: string;
-  // Percentage as the platform reports it. One busy core reads 100 on macOS.
+  // Share of the whole computer: 100 means every core is busy.
   cpu: number;
   // Resident memory in bytes.
   memory: number;
@@ -98,8 +82,6 @@ export interface ProcessRow {
 export interface ProcessStatus {
   total: number;
   running: number;
-  sleeping: number;
-  blocked: number;
   byCpu: ProcessRow[];
   byMemory: ProcessRow[];
 }
@@ -116,7 +98,6 @@ export interface HostStatus {
   pid: number;
   memory: number;
   uptime: number;
-  node: string;
 }
 
 export interface StatusSummary {

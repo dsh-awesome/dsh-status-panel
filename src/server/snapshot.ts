@@ -1,4 +1,4 @@
-import { hostname, loadavg, uptime } from 'node:os';
+import { cpus, hostname, loadavg, uptime } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   battery,
@@ -6,7 +6,6 @@ import {
   cpuTemperature,
   currentLoad,
   fsSize,
-  fsStats,
   networkInterfaces,
   osInfo,
   processes,
@@ -14,7 +13,6 @@ import {
 } from 'systeminformation';
 
 import {
-  historySize,
   historyWindow,
   interval,
   mainVolume,
@@ -22,34 +20,51 @@ import {
   type CpuStatus,
   type DiskStatus,
   type NetworkInterface,
-  type ProcessRow,
   type ProcessStatus,
   type Sample,
   type StatusSnapshot,
   type StatusSummary,
   type SystemStatus,
-  type Volume,
 } from '../shared';
-import { cached } from './lib/cache';
-import { readCounters, readMemory, readSwap, type Counters } from './lib/counters';
-import { listVolumes } from './lib/volumes';
+import { listVolumes, rankProcesses, readCounters, readMemory, readSwap, type Counters } from './platform';
 
 const second = 1000;
-const topCount = 8;
 
-interface Traffic extends Counters {
-  receiveRate?: number;
-  sendRate?: number;
-}
+// Concurrent requests share one read. Slow reads keep the previous value until they finish.
+export function cached<T>(ttl: number, load: () => Promise<T>, patience = 1500) {
+  let value: T | undefined;
+  let loaded = -Infinity;
+  let pending: Promise<void> | undefined;
 
-function rate(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+  async function refresh() {
+    try {
+      value = await load();
+    } catch {
+      value = undefined;
+    } finally {
+      loaded = performance.now();
+      pending = undefined;
+    }
+  }
+
+  return async function read(): Promise<T | undefined> {
+    if (!pending && performance.now() - loaded >= ttl) pending = Promise.resolve().then(refresh);
+    if (pending) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, patience);
+      });
+      await Promise.race([pending, timeout]);
+      clearTimeout(timer);
+    }
+    return value;
+  };
 }
 
 export function createStatus() {
   let primed = false;
   let sampling = false;
-  let history: Sample[] = [];
+  const history: Sample[] = [];
   let previous: { time: number; counters: Map<string, Counters> } | undefined;
   let fullness: number | undefined;
 
@@ -77,14 +92,12 @@ export function createStatus() {
   const readSwapUsage = cached(10 * second, async () => (process.platform === 'darwin' ? readSwap() : undefined));
   const readMemoryStatus = cached(second, async () => readMemory(await readSwapUsage()));
 
-  const readVolumes = cached(10 * second, async () => listVolumes(await fsSize()));
-  const readDiskRates = cached(second, fsStats);
-  const readFullness = cached(30 * second, async () => noteFullness(await readVolumes()));
-
-  function noteFullness(volumes: Volume[] | undefined) {
-    const volume = volumes && mainVolume(volumes);
-    if (volume && volume.size > 0) fullness = (volume.used / volume.size) * 100;
-  }
+  const readVolumes = cached(30 * second, async () => {
+    const volumes = listVolumes(await fsSize());
+    const main = mainVolume(volumes);
+    if (main) fullness = (main.used / main.size) * 100;
+    return volumes;
+  });
 
   const readInterfaces = cached(15 * second, async () => {
     const found = await networkInterfaces();
@@ -99,14 +112,13 @@ export function createStatus() {
     const counters = await readCounters(interfaces.map((row) => row.iface));
     const time = performance.now();
     const elapsed = previous ? (time - previous.time) / 1000 : 0;
-    const traffic = new Map<string, Traffic>();
+    const traffic = new Map<string, { receiveRate?: number; sendRate?: number }>();
     // Ignore intervals spanning a counter reset.
     const pace = (current: number, earlier?: number) =>
       earlier !== undefined && elapsed > 0 && current >= earlier ? (current - earlier) / elapsed : undefined;
     for (const [name, now] of counters) {
       const before = previous?.counters.get(name);
       traffic.set(name, {
-        ...now,
         receiveRate: pace(now.received, before?.received),
         sendRate: pace(now.sent, before?.sent),
       });
@@ -115,24 +127,10 @@ export function createStatus() {
     return traffic;
   });
 
-  const readProcesses = cached(3 * second, async (): Promise<ProcessStatus> => {
-    const data = await processes();
-    // Never send command line arguments to the client.
-    const rows: ProcessRow[] = data.list.map((row) => ({
-      pid: row.pid,
-      name: row.name,
-      cpu: row.cpu,
-      memory: row.memRss * 1024,
-    }));
-    return {
-      total: data.all,
-      running: data.running,
-      sleeping: data.sleeping,
-      blocked: data.blocked,
-      byCpu: [...rows].sort((a, b) => b.cpu - a.cpu).slice(0, topCount),
-      byMemory: rows.sort((a, b) => b.memory - a.memory).slice(0, topCount),
-    };
-  });
+  const readProcesses = cached(
+    3 * second,
+    async (): Promise<ProcessStatus> => rankProcesses(await processes(), process.platform, cpus().length),
+  );
 
   const readBattery = cached(30 * second, async (): Promise<BatteryStatus | undefined> => {
     const data = await battery();
@@ -145,21 +143,18 @@ export function createStatus() {
     };
   });
 
-  const readUptime = cached(second, async () => uptime());
-
   async function readSystem(): Promise<SystemStatus | undefined> {
-    const [hardware, seconds] = await Promise.all([readHardware(), readUptime()]);
+    const hardware = await readHardware();
     if (!hardware) return;
     const { os, machine } = hardware;
     return {
       hostname: hostname(),
-      platform: os.platform,
       distro: os.distro,
       release: os.release,
       kernel: os.kernel,
       arch: os.arch,
       model: [machine.manufacturer, machine.model].filter(Boolean).join(' '),
-      uptime: seconds,
+      uptime: uptime(),
     };
   }
 
@@ -170,10 +165,7 @@ export function createStatus() {
     return {
       brand: hardware ? [hardware.processor.manufacturer, hardware.processor.brand].filter(Boolean).join(' ') : '',
       cores: load.cpus.length,
-      physicalCores: hardware?.processor.physicalCores ?? load.cpus.length,
       load: load.currentLoad,
-      user: load.currentLoadUser,
-      system: load.currentLoadSystem,
       perCore: load.cpus.map((core) => core.load),
       loadAverage: average.some(Boolean) ? [average[0], average[1], average[2]] : undefined,
       temperature,
@@ -181,39 +173,26 @@ export function createStatus() {
   }
 
   async function readDisk(): Promise<DiskStatus | undefined> {
-    const [volumes, rates] = await Promise.all([readVolumes(), readDiskRates()]);
-    if (!volumes) return;
-    noteFullness(volumes);
-    return { volumes, readRate: rate(rates?.rx_sec), writeRate: rate(rates?.wx_sec) };
+    const volumes = await readVolumes();
+    return volumes && { volumes };
   }
 
   async function readNetwork(): Promise<NetworkInterface[] | undefined> {
-    const [interfaces, traffic] = await Promise.all([readInterfaces(), readTraffic()]);
-    if (!interfaces) return;
-    return interfaces.map((row) => {
-      const flow = traffic?.get(row.iface);
-      return {
-        name: row.iface,
-        primary: row.default,
-        wireless: row.type === 'wireless',
-        // Tunnels report an unknown state while they carry traffic.
-        up: row.operstate !== 'down',
-        ip4: row.ip4,
-        ip6: row.ip6,
-        speed: row.speed && row.speed > 0 ? row.speed : undefined,
-        rxRate: flow?.receiveRate,
-        txRate: flow?.sendRate,
-        rxTotal: flow?.received ?? 0,
-        txTotal: flow?.sent ?? 0,
-      };
-    });
+    const interfaces = await readInterfaces();
+    return interfaces?.map((row) => ({
+      name: row.iface,
+      // Tunnels report an unknown state while they carry traffic.
+      up: row.operstate !== 'down',
+      ip4: row.ip4,
+      ip6: row.ip6,
+    }));
   }
 
   async function sample() {
     if (sampling) return;
     sampling = true;
     try {
-      void readFullness();
+      void readVolumes();
       const [load, memory, interfaces, traffic] = await Promise.all([
         readLoad(),
         readMemoryStatus(),
@@ -228,7 +207,7 @@ export function createStatus() {
         download: primary?.receiveRate,
         upload: primary?.sendRate,
       });
-      if (history.length > historySize) history = history.slice(-historySize);
+      if (history.length > historyWindow / interval) history.shift();
     } finally {
       sampling = false;
     }
@@ -236,7 +215,7 @@ export function createStatus() {
 
   function start() {
     const timer = setInterval(sample, interval);
-    timer.unref?.();
+    timer.unref();
     void sample();
     return () => clearInterval(timer);
   }
@@ -262,7 +241,6 @@ export function createStatus() {
         pid: process.pid,
         memory: process.memoryUsage.rss(),
         uptime: process.uptime(),
-        node: process.versions.node,
       },
       system: systemStatus,
       cpu: cpuStatus,

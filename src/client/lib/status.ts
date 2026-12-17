@@ -1,5 +1,4 @@
 import {
-  historySize,
   historyWindow,
   interval,
   snapshotPath,
@@ -8,10 +7,7 @@ import {
   type StatusSummary,
 } from '../../shared';
 
-export const ranges = { short: 2 * 60_000, medium: 15 * 60_000, long: historyWindow };
-export type Range = keyof typeof ranges;
-
-export interface StatusState {
+interface StatusState {
   snapshot?: StatusSnapshot;
   history: Sample[];
   diskUse?: number;
@@ -71,10 +67,9 @@ function createStore() {
       const seen = state.history.at(-1)?.time ?? 0;
       const result = await request(attempt.signal, seen, detail);
       if (pending !== attempt) return;
-      const added = result.history.filter((sample) => sample.time > seen);
       update({
         snapshot: 'host' in result ? result : state.snapshot,
-        history: added.length ? recent([...state.history, ...added].slice(-historySize), historyWindow) : state.history,
+        history: result.history.length ? recent([...state.history, ...result.history], historyWindow) : state.history,
         diskUse: result.diskUse ?? state.diskUse,
         offline: false,
       });
@@ -113,8 +108,17 @@ function createStore() {
     };
   }
 
+  // Asks again now instead of waiting out the interval; a request already on its way answers for itself.
+  function retry() {
+    if (pending) return;
+    clearTimeout(timer);
+    timer = undefined;
+    schedule(0);
+  }
+
   return {
     getSnapshot: () => state,
+    retry,
     subscribe: (notify: () => void) => watch(notify),
     subscribePanel: (notify: () => void) => watch(notify, true),
   };

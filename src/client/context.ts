@@ -1,6 +1,10 @@
 import type { ComponentType } from 'react';
 
 export interface ClientContext {
+  locale: {
+    getSnapshot(): { active: string };
+    subscribe(notify: () => void): () => void;
+  };
   slots: {
     inject(slot: string, register: () => unknown): void;
     register<P>(

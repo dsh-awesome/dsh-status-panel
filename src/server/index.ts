@@ -4,6 +4,18 @@ import { createStatus } from './snapshot';
 export { name };
 export const inject = ['connection'];
 
+// The tests load the built bundle, so the helpers they check one by one are exported from here.
+export { cached } from './snapshot';
+export {
+  listVolumes,
+  parseMeminfo,
+  parseNetstat,
+  parseProcNetDev,
+  parseSwapUsage,
+  parseVmStat,
+  rankProcesses,
+} from './platform';
+
 interface HostContext {
   effect(register: () => () => void, label?: string): unknown;
   connection: {
@@ -26,7 +38,6 @@ export function apply(ctx: HostContext) {
     methods: ['GET'],
     requestBody: 'buffered',
     async fetch(request) {
-      if (request.method !== 'GET') return new Response(null, { status: 405 });
       const query = new URL(request.url).searchParams;
       const since = Number(query.get('since')) || 0;
       const body = query.get('detail') === '0' ? status.summary(since) : await status.read(since);

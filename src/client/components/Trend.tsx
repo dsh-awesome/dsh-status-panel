@@ -9,8 +9,6 @@ interface Props {
   range: number;
   metric: Exclude<keyof Sample, 'time'>;
   tone?: Tone;
-  height?: number;
-  interactive?: boolean;
 }
 
 interface Point {
@@ -20,8 +18,9 @@ interface Point {
 
 // Break the line across sleep and other gaps.
 const gap = interval * 3;
+const height = 56;
 
-export function Trend({ history, range, metric, tone = 'normal', height = 36, interactive }: Props) {
+export function Trend({ history, range, metric, tone = 'normal' }: Props) {
   const [hovered, setHovered] = React.useState<number>();
   const end = history.at(-1)?.time ?? 0;
   const start = end - range;
@@ -69,10 +68,14 @@ export function Trend({ history, range, metric, tone = 'normal', height = 36, in
       className="trend"
       data-tone={tone}
       role="img"
-      aria-label={text.trend(text[metric], text.span(range), last ? format(last.value) : '–')}
+      aria-label={text.trend.label(
+        text.metrics[metric],
+        text.trend.span(range),
+        last ? format(last.value) : text.common.unavailable,
+      )}
       style={{ height }}
-      onPointerMove={interactive ? handleMove : undefined}
-      onPointerLeave={interactive ? () => setHovered(undefined) : undefined}
+      onPointerMove={handleMove}
+      onPointerLeave={() => setHovered(undefined)}
     >
       <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">
         <path className="area" d={area} />
@@ -84,7 +87,7 @@ export function Trend({ history, range, metric, tone = 'normal', height = 36, in
           <span className="marker" style={{ left: x + '%', top: row(active.value) }} />
           <span className="readout" data-side={x < 50 ? 'right' : 'left'} style={{ left: x + '%' }}>
             <strong>{format(active.value)}</strong>
-            {text.ago(Math.round((end - active.time) / 1000))}
+            {text.trend.ago(Math.round((end - active.time) / 1000))}
           </span>
         </>
       )}

@@ -15,14 +15,15 @@ export function bytes(value: number, compact = false) {
   return compact ? digits + units[unit][0] : digits + ' ' + units[unit];
 }
 
-export function rate(value: number | undefined, compact = false) {
-  return value === undefined ? '–' : bytes(value, compact) + '/s';
+// Stands in for a missing reading on screen; screen readers hear `spoken()` instead.
+export const missing = '—';
+
+export function spoken(reading: string) {
+  return reading === missing ? text.common.unavailable : reading;
 }
 
-// Log scale from 1 KB/s to roughly 100 MB/s.
-export function activity(value: number | undefined) {
-  if (!value || value <= 1024) return 0;
-  return Math.min(100, Math.log10(value / 1024) * 20);
+export function rate(value: number | undefined, compact = false) {
+  return value === undefined ? missing : bytes(value, compact) + '/s';
 }
 
 export function percent(value: number) {
@@ -35,7 +36,7 @@ export function share(part: number, whole: number) {
 
 export function duration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
-  return text.duration(Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60);
+  return text.system.duration(Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60);
 }
 
 export type Tone = 'normal' | 'warning' | 'danger';

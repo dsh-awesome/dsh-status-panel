@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
 import { promisify } from 'node:util';
-import { mem, networkStats } from 'systeminformation';
+import { mem, networkStats, type Systeminformation } from 'systeminformation';
 
-import type { MemoryStatus } from '../../shared';
+import { topCount, type MemoryStatus, type ProcessRow, type ProcessStatus, type Volume } from '../shared';
 
 export interface Counters {
   received: number;
@@ -125,4 +125,43 @@ export async function readCounters(names: string[]) {
   if (process.platform === 'linux') return parseProcNetDev(await readFile('/proc/net/dev', 'utf8'));
   const rows = names.length ? await networkStats(names.join(',')) : [];
   return new Map<string, Counters>(rows.map((row) => [row.iface, { received: row.rx_bytes, sent: row.tx_bytes }]));
+}
+
+const pseudo = new Set(['tmpfs', 'devtmpfs', 'devfs', 'squashfs', 'overlay', 'efivarfs', 'autofs', 'ramfs', 'proc']);
+const hidden = ['/System/Volumes/', '/private/var/vm', '/snap/', '/var/lib/docker/', '/dev/', '/sys/'];
+
+export function listVolumes(rows: Systeminformation.FsSizeData[]): Volume[] {
+  const byDevice = new Map<string, Volume>();
+  for (const row of rows) {
+    const type = row.type.toLowerCase();
+    if (!(row.size > 0) || pseudo.has(type)) continue;
+    if (hidden.some((prefix) => row.mount.startsWith(prefix)) || row.mount.includes('/CoreDevice/')) continue;
+    // The macOS system volume is read-only.
+    if (row.rw === false && row.mount !== '/') continue;
+    // APFS volumes share the container’s free space.
+    const shared = type === 'apfs' && row.available >= 0 && row.available <= row.size;
+    const used = shared ? row.size - row.available : row.used;
+    const volume = { mount: row.mount, device: row.fs, type: row.type, size: row.size, used: Math.max(0, used) };
+    const known = byDevice.get(row.fs);
+    if (!known || volume.mount.length < known.mount.length) byDevice.set(row.fs, volume);
+  }
+  return [...byDevice.values()].sort((a, b) => a.mount.localeCompare(b.mount)).slice(0, 12);
+}
+
+export function rankProcesses(data: Systeminformation.ProcessesData, platform: string, cores: number): ProcessStatus {
+  // `ps` on macOS counts one busy core as 100%; Linux and Windows already divide by every core.
+  const scale = platform === 'darwin' ? 1 / Math.max(1, cores) : 1;
+  // Never send command line arguments to the client.
+  const rows: ProcessRow[] = data.list.map((row) => ({
+    pid: row.pid,
+    name: row.name,
+    cpu: row.cpu * scale,
+    memory: row.memRss * 1024,
+  }));
+  return {
+    total: data.all,
+    running: data.running,
+    byCpu: [...rows].sort((a, b) => b.cpu - a.cpu).slice(0, topCount),
+    byMemory: rows.sort((a, b) => b.memory - a.memory).slice(0, topCount),
+  };
 }
